@@ -2646,7 +2646,11 @@ public partial class Form1 : Form
 			{
 				continue;
 			}
-			if (text.Contains('/') || text.Contains('\\'))
+			if (MacroRules.IsRule(text))
+			{
+				list.Add(text);
+			}
+			else if (text.Contains('/') || text.Contains('\\'))
 			{
 				string text2 = text.Replace('\\', '/').TrimEnd('/');
 				int num = text2.LastIndexOf('/');
@@ -2812,6 +2816,7 @@ public partial class Form1 : Form
 					AddSuspicious(dictionary, item3, "Doomsday");
 				}
 			}
+			var strings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			foreach (ZipArchiveEntry item4 in list)
 			{
 				try
@@ -2819,32 +2824,11 @@ public partial class Form1 : Form
 					using Stream stream = item4.Open();
 					using MemoryStream memoryStream = new MemoryStream();
 					stream.CopyTo(memoryStream);
-					string text = Encoding.Latin1.GetString(memoryStream.ToArray());
-					string[] cheatClassPaths = BannedStrings;
-					foreach (string text2 in cheatClassPaths)
-					{
-						if (text.Contains(text2, StringComparison.OrdinalIgnoreCase))
-						{
-							AddSuspicious(dictionary, item4.FullName, "banned str: " + text2);
-							break;
-						}
-					}
-					cheatClassPaths = StrongCheatStrings;
-					foreach (string text3 in cheatClassPaths)
-					{
-						if (text.Contains(text3, StringComparison.OrdinalIgnoreCase))
-						{
-							AddSuspicious(dictionary, item4.FullName, "cheat str: " + text3);
-						}
-					}
-					cheatClassPaths = ExtraCheatStrings;
-					foreach (string text4 in cheatClassPaths)
-					{
-						if (text.Contains(text4, StringComparison.OrdinalIgnoreCase))
-						{
-							AddSuspicious(dictionary, item4.FullName, "cheat str: " + text4);
-						}
-					}
+					var rules = MatchClass(memoryStream.GetBuffer().AsSpan(0, (int)memoryStream.Length), strings);
+					if (rules != null)
+						foreach (var rule in rules) AddSuspicious(dictionary, item4.FullName, rule.Label);
+					foreach (string hit in strings)
+						AddSuspicious(dictionary, item4.FullName, (BannedStrings.Contains(hit) ? "banned str: " : "cheat str: ") + hit);
 				}
 				catch
 				{

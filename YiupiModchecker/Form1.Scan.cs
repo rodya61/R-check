@@ -219,6 +219,17 @@ public partial class Form1
 			(cheat != null ? results.Cheats : results.Blocked).Add(BuildDetails(file, zip, cheat ?? blocked, token));
 			return null;
 		}
+		if (zip.Entries.Any(e => MacroRules.IsCandidate(e.Name)))
+		{
+			var findings = new Findings(file);
+			var hints = ReadSignatures(zip, path, token, findings);
+			if (hints.Any(MacroRules.IsRule))
+			{
+				findings.Hints.AddRange(hints);
+				results.Cheats.Add(findings);
+				return null;
+			}
+		}
 		if (classesOnly) return null;
 		return new Candidate(file, Sha1(path), library);
 	}
@@ -281,7 +292,14 @@ public partial class Form1
 	}
 
 	private static readonly Lazy<SignatureMatcher> Matcher = new(() =>
-		new SignatureMatcher(StrongCheatStrings.Concat(ExtraCheatStrings).Concat(BannedStrings)));
+		new SignatureMatcher(StrongCheatStrings.Concat(ExtraCheatStrings).Concat(BannedStrings).Concat(MacroRules.Prefilter)));
+
+	private static List<MacroRules.Match>? MatchClass(ReadOnlySpan<byte> bytes, HashSet<string> strings)
+	{
+		strings.Clear();
+		Matcher.Value.Collect(bytes, strings);
+		return MacroRules.Resolve(bytes, strings);
+	}
 
 	// One decompression per class for all signature groups. Reuse buffers across entries.
 	private static List<string> ReadSignatures(ZipArchive zip, string? path, CancellationToken token, Findings findings)
@@ -304,8 +322,13 @@ public partial class Form1
 				}
 				using var stream = entry.Open();
 				stream.ReadExactly(bytes.AsSpan(0, size));
-				local.Clear();
-				Matcher.Value.Collect(bytes.AsSpan(0, size), local);
+				var rules = MatchClass(bytes.AsSpan(0, size), local);
+				if (rules != null)
+					foreach (var rule in rules)
+					{
+						hits.Add(rule.Label);
+						findings.Link(rule.Label, entry.FullName, rule.Highlight);
+					}
 				foreach (string hit in local)
 				{
 					hits.Add(hit);
@@ -317,7 +340,8 @@ public partial class Form1
 		{
 			if (bytes.Length != 0) ArrayPool<byte>.Shared.Return(bytes);
 		}
-		return path == null ? hits.Where(h => !IsNeverReportHit(h)).ToList() : FilterHits(hits.ToList(), path);
+		var ordered = hits.OrderByDescending(MacroRules.IsRule).ToList();
+		return path == null ? ordered.Where(h => !IsNeverReportHit(h)).ToList() : FilterHits(ordered, path);
 	}
 
 	private static List<FileInfo> CollectJars(string root, bool wholePc, CancellationToken token)

@@ -18,15 +18,20 @@ public partial class Form1
 		public readonly FileInfo File = file;
 		public readonly List<string> Hints = new();
 		private readonly Dictionary<string, HashSet<string>> _locations = new(StringComparer.OrdinalIgnoreCase);
+		private readonly Dictionary<(string Hint, string Entry), string> _highlights = new();
 		private readonly DateTime _modified = file.LastWriteTimeUtc;
 		public string DisplayName => File.Name + (nested == null ? "" : " → " + Path.GetFileName(nested));
 
-		public void Link(string hint, string entry)
+		public void Link(string hint, string entry, string? highlight = null)
 		{
 			if (!_locations.TryGetValue(hint, out var names))
 				_locations[hint] = names = new(StringComparer.Ordinal);
 			names.Add(entry);
+			if (highlight != null) _highlights[(hint, entry)] = highlight;
 		}
+
+		public string Highlight(string hint, string entry) =>
+			_highlights.TryGetValue((hint, entry), out var term) ? term : Token(hint);
 
 		public void LinkPaths(ZipArchive zip)
 		{

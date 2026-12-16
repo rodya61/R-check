@@ -120,7 +120,6 @@ public partial class Form1
 			_list.SelectedIndexChanged += (_, _) =>
 			{
 				if (_list.SelectedItem is not string hint) return;
-				_term = Findings.Token(hint);
 				_classes = Source.Classes(hint);
 				_classIndex = 0;
 				LoadClass();
@@ -234,7 +233,8 @@ public partial class Form1
 			using var sub = new Font("Segoe UI", 8.5f);
 			TextRenderer.DrawText(e.Graphics, Findings.Token(hint), title, rect, C.T1, flags);
 			rect.Y += rect.Height;
-			string kind = hint.StartsWith("[обфускация]") || hint == ObfDummyLabel ? "Обфускация"
+			string kind = MacroRules.IsRule(hint) ? "Код"
+				: hint.StartsWith("[обфускация]") || hint == ObfDummyLabel ? "Обфускация"
 				: hint.Contains('/') || hint.Contains('\\') ? "Класс" : "Строка";
 			int count = Source.Count(hint);
 			TextRenderer.DrawText(e.Graphics, count == 0 ? "Правило архива" : $"{kind}  ·  классов: {count}",
@@ -286,7 +286,7 @@ public partial class Form1
 			using var request = new CancellationTokenSource();
 			_loading = request;
 			var token = request.Token;
-			string term = _term;
+			string term = _term = Source.Highlight(hint, entry);
 			bool java = _preferJava;
 			try
 			{
