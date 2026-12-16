@@ -1,10 +1,10 @@
-# R-check 1.1
+# R-check 1.0
 
 **R-check** — приложение для Windows x64, которое проверяет моды Minecraft, показывает найденные совпадения и помогает сравнить JAR с оригиналом на Modrinth.
 
-[Скачать R-check.exe](https://github.com/rodya61/R-check/releases/latest/download/R-check.exe) · [Исходники ZIP](https://github.com/rodya61/R-check/releases/latest/download/R-check-1.1-source.zip)
+[Скачать R-check.exe](https://github.com/rodya61/R-check/releases/latest/download/R-check.exe) · [Исходники ZIP](https://github.com/rodya61/R-check/releases/latest/download/R-check-1.0-source.zip)
 
-**Новое в 1.1:** [обнаружение макросов по коду](#макросы-в-переименованных-модах) и отдельная отметка о скрытии PandaLips в Mod Menu.
+R-check [обнаруживает макросы по коду](#макросы-в-переименованных-модах) и отдельно отмечает скрытие PandaLips в Mod Menu.
 
 ![Главное окно R-check](preview.png)
 

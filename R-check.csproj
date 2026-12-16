@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>R-check</AssemblyName>
-    <Version>1.1</Version>
+    <Version>1.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Description>R-check — проверка модов Minecraft</Description>
     <Nullable>annotations</Nullable>
