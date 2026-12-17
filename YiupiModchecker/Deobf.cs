@@ -198,8 +198,12 @@ internal static class Deobf
 				{
 					continue;
 				}
+				bool bindings = ModuleRules.IsBindingTable(cls);
 				foreach (byte[] item in ReadUtf8Constants(cls))
 				{
+					// Key 0 also emits the original strings. Don't undo the code filters.
+					if ((bindings && item.AsSpan().SequenceEqual("autototem"u8)) ||
+						item.AsSpan().SequenceEqual("autoSwitchBack"u8)) continue;
 					if (stopwatch.ElapsedMilliseconds > budgetMs)
 					{
 						break;

@@ -456,8 +456,6 @@ public partial class Form1 : Form
 
 	private readonly List<ResultSection> _resultSections = new List<ResultSection>();
 
-	private readonly Dictionary<string, bool> _sectionCollapsed = new Dictionary<string, bool>();
-
 	private bool _sizingColumns;
 
 	private Label? _bcvStatus;
@@ -606,7 +604,7 @@ public partial class Form1 : Form
 		HashSet<string> hashSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (FileInfo jar in jars)
 		{
-			if (!IsRemapCachePath(jar.FullName))
+			if (!IsExe(jar.FullName) && !IsRemapCachePath(jar.FullName))
 			{
 				hashSet.Add(NormalizeJarName(jar.Name));
 			}
@@ -614,7 +612,7 @@ public partial class Form1 : Form
 		List<FileInfo> list = new List<FileInfo>(jars.Count);
 		foreach (FileInfo jar2 in jars)
 		{
-			if (!IsRemapCachePath(jar2.FullName) || !hashSet.Contains(NormalizeJarName(jar2.Name)))
+			if (IsExe(jar2.FullName) || !IsRemapCachePath(jar2.FullName) || !hashSet.Contains(NormalizeJarName(jar2.Name)))
 			{
 				list.Add(jar2);
 			}
@@ -948,7 +946,7 @@ public partial class Form1 : Form
 			Height = 32,
 			Cursor = Cursors.IBeam
 		};
-		_pathBox.Box.PlaceholderText = "Путь к папке с модами";
+		_pathBox.Box.PlaceholderText = "Папка или файл JAR / EXE";
 		_pathBox.Box.Margin = new Padding(36, 0, 12, 0);
 		_pathBox.Paint += (_, e) => DrawFolder(e.Graphics, Px(11), Px(10), Px(16), C.Faint);
 		_btnBrowse = new FlatBtn("Обзор…", C.Input, C.T1, C.NavHover);
@@ -1102,7 +1100,7 @@ public partial class Form1 : Form
 						{
 							graphics.FillPath(brush, path);
 						}
-						string text3 = resultSection.Collapsed && string.IsNullOrWhiteSpace(_search.Box.Text) ? "▶" : "▼";
+						string text3 = resultSection.Collapsed ? "▶" : "▼";
 						string title = resultSection.Title;
 						if (resultSection.VisibleCount != resultSection.Rows.Count)
 							title = title.Replace($"({resultSection.Rows.Count})", $"({resultSection.VisibleCount} из {resultSection.Rows.Count})");
@@ -1231,6 +1229,7 @@ public partial class Form1 : Form
 					string text2 = listViewHitTestInfo.SubItem.Text;
 					int num3 = listViewHitTestInfo.Item.SubItems.IndexOf(listViewHitTestInfo.SubItem);
 					tip.SetToolTip(_resultsLv, num3 == 1 ? row.FullPath : row.Matches == null ? text2
+						: IsExe(row.FullPath) ? "Показать причину обнаружения EXE"
 						: $"Открыть совпадения ({row.Matches.Hints.Count}) и код класса");
 				}
 				else
@@ -1248,9 +1247,10 @@ public partial class Form1 : Form
 				ResultSection resultSection = _resultSections.FirstOrDefault((ResultSection s) => s.Id == id);
 				if (resultSection != null)
 				{
+					int top = _resultsLv.TopItem?.Index ?? 0;
 					resultSection.Collapsed = !resultSection.Collapsed;
-					_sectionCollapsed[id] = resultSection.Collapsed;
 					RefreshResultList();
+					if (top < _resultsLv.Items.Count) _resultsLv.TopItem = _resultsLv.Items[top];
 				}
 			}
 			else if (e.Button == MouseButtons.Left && _resultsLv.HitTest(e.Location).Item?.Tag is ResultRow { Matches: { } matches })
@@ -1264,6 +1264,7 @@ public partial class Form1 : Form
 				{
 					_ctxTarget = row;
 					showMatches.Visible = row.Matches != null;
+					toolStripMenuItem6.Visible = toolStripMenuItem7.Visible = !IsExe(row.FullPath);
 					listViewHitTestInfo.Item.Selected = true;
 					ctxMenu.Show(_resultsLv, e.Location);
 				}
@@ -1434,9 +1435,9 @@ public partial class Form1 : Form
 			{
 				_btnBrowse.PerformClick();
 			}
-			else if (!Directory.Exists(text))
+			else if (!Directory.Exists(text) && !IsScanFile(text))
 			{
-				SetPb(0, "Папка не найдена");
+				SetPb(0, "Укажите папку, JAR или EXE");
 				_pathBox.Box.Focus();
 			}
 			else
@@ -2174,6 +2175,7 @@ public partial class Form1 : Form
 				}
 				memoryStream.Position = 0L;
 				using ZipArchive zip = new ZipArchive(memoryStream, ZipArchiveMode.Read, leaveOpen: false);
+				if (ReadModInfo(zip).ServerOnly) continue;
 				var nested = new Findings(parent, entry.FullName);
 				string cheat = FindClassPathInZipArchive(zip, CheatClassPaths);
 				string banned = FindClassPathInZipArchive(zip, BannedClassPaths);
@@ -2183,7 +2185,8 @@ public partial class Form1 : Form
 				var matches = ReadSignatures(zip, null, token, nested);
 				foreach (string hit in matches) AddHint(nested.Hints, hit);
 				if (nested.Hints.Count == 0) continue;
-				blocked = cheat == null && (banned != null || matches.All(h => BannedStrings.Contains(h, StringComparer.OrdinalIgnoreCase)));
+				blocked = cheat == null && !matches.Any(ModuleRules.IsCheatModule) && !matches.Any(MacroRules.IsRule)
+					&& (banned != null || matches.All(IsBlockedHit));
 				findings = nested;
 				return true;
 			}
@@ -2211,6 +2214,8 @@ public partial class Form1 : Form
 	private void PopulateResults(List<(string N, string FullPath, string? Zone)> verified, List<(string F, string P, string? Z)> unknown, List<Findings> cheats, List<Findings> banned, List<Findings> processed)
 	{
 		_resultSections.Clear();
+		AddSection("cheats", $"Сигнатуры ({cheats.Count})", C.Red, cheats.Select(m => MatchRow(m, "✗", C.Red)));
+		AddSection("blocked", $"Запрещены ({banned.Count})", C.Blocked, banned.Select(m => MatchRow(m, "⊘", C.Blocked)));
 		AddSection("verified", $"Известные ({verified.Count})", C.Green, verified.Select<(string, string, string), ResultRow>(((string N, string FullPath, string Zone) m) => new ResultRow
 		{
 			Cols = new string[5]
@@ -2242,8 +2247,6 @@ public partial class Form1 : Form
 			FullPath = m.P,
 			SizeBytes = SizeBytesOf(m.P)
 		}));
-		AddSection("cheats", $"Сигнатуры ({cheats.Count})", C.Red, cheats.Select(m => MatchRow(m, "✗", C.Red)));
-		AddSection("blocked", $"Запрещены ({banned.Count})", C.Blocked, banned.Select(m => MatchRow(m, "⊘", C.Blocked)));
 		AddSection("processed", $"Копии лаунчера ({processed.Count})", C.Soft, processed.Select(m => MatchRow(m, "•", C.Soft, true)));
 
 		ResultRow MatchRow(Findings m, string symbol, Color color, bool copy = false)
@@ -2252,6 +2255,7 @@ public partial class Form1 : Form
 			string source = copy ? (_loadedJars.Contains(path) ? "загружен" : "копия")
 				: ZoneId(path) is string zone ? SourceLabel(zone) : "-";
 			string details = FormatHints(m.Hints);
+			if (m.FileReason != null) details += " — " + m.FileReason;
 			if (copy)
 				details = $"мод: {GuessProcessedSource(m.File.Name)}  ·  " + (m.Hints.Count == 0 ? "Совпадений нет" : details);
 			else
@@ -2273,14 +2277,12 @@ public partial class Form1 : Form
 			List<ResultRow> list = rows.ToList();
 			if (list.Count != 0)
 			{
-				bool value;
-				bool collapsed = _sectionCollapsed.TryGetValue(id, out value) && value;
 				_resultSections.Add(new ResultSection
 				{
 					Id = id,
 					Title = title,
 					Color = color,
-					Collapsed = collapsed,
+					Collapsed = id is "verified" or "unknown" or "processed",
 					Rows = list
 				});
 			}
@@ -2453,7 +2455,7 @@ public partial class Form1 : Form
 				listViewItem.SubItems.Add("");
 			}
 			_resultsLv.Items.Add(listViewItem);
-			if (resultSection.Collapsed && query.Length == 0)
+			if (resultSection.Collapsed)
 			{
 				continue;
 			}
@@ -2639,14 +2641,17 @@ public partial class Form1 : Form
 			return "";
 		}
 		List<string> list = new List<string>();
+		var modules = hints.Where(ModuleRules.IsModule).Select(Findings.Token).ToArray();
+		if (modules.Length > 0)
+			list.Add(modules.Length == 1 ? "Модуль: " + modules[0] : $"Модули ({modules.Length}): " + string.Join(", ", modules));
 		foreach (string hint in hints)
 		{
 			string text = (hint ?? "").Trim();
-			if (text.Length == 0)
+			if (text.Length == 0 || ModuleRules.IsModule(text))
 			{
 				continue;
 			}
-			if (MacroRules.IsRule(text))
+			if (MacroRules.IsRule(text) || text.StartsWith("AutoClicker · ", StringComparison.Ordinal))
 			{
 				list.Add(text);
 			}
@@ -2788,6 +2793,7 @@ public partial class Form1 : Form
 		try
 		{
 			using ZipArchive zipArchive = ZipFile.OpenRead(jarPath);
+			if (ReadModInfo(zipArchive).ServerOnly) return dictionary;
 			List<ZipArchiveEntry> list = zipArchive.Entries.Where((ZipArchiveEntry e) => e.FullName.EndsWith(".class", StringComparison.OrdinalIgnoreCase)).ToList();
 			foreach (ZipArchiveEntry item2 in list)
 			{
@@ -2824,11 +2830,13 @@ public partial class Form1 : Form
 					using Stream stream = item4.Open();
 					using MemoryStream memoryStream = new MemoryStream();
 					stream.CopyTo(memoryStream);
-					var rules = MatchClass(memoryStream.GetBuffer().AsSpan(0, (int)memoryStream.Length), strings);
+					var rules = MatchClass(item4.Name, memoryStream.GetBuffer().AsSpan(0, (int)memoryStream.Length), strings);
 					if (rules != null)
 						foreach (var rule in rules) AddSuspicious(dictionary, item4.FullName, rule.Label);
-					foreach (string hit in strings)
-						AddSuspicious(dictionary, item4.FullName, (BannedStrings.Contains(hit) ? "banned str: " : "cheat str: ") + hit);
+					ModuleRules.RemoveDuplicateStrings(strings);
+					foreach (string hit in strings.OrderByDescending(ModuleRules.IsModule))
+						AddSuspicious(dictionary, item4.FullName, ModuleRules.IsModule(hit) ? hit :
+							(BannedStrings.Contains(hit) ? "banned str: " : "cheat str: ") + hit);
 				}
 				catch
 				{
@@ -5249,7 +5257,7 @@ public partial class Form1 : Form
 		ResetFilters();
 		_resultsLv.Visible = false;
 		_report.Enabled = false;
-		ShowHint("Перетащите папку с модами", "Или нажмите здесь, чтобы выбрать папку в Проводнике");
+		ShowHint("Перетащите папку, JAR или EXE", "Или нажмите здесь, чтобы выбрать папку в Проводнике");
 		SetStat(_lV, 0);
 		SetStat(_lU, 0);
 		SetStat(_lC, 0);

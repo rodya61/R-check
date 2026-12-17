@@ -16,6 +16,7 @@ public partial class Form1
 	private sealed class Findings(FileInfo file, string? nested = null)
 	{
 		public readonly FileInfo File = file;
+		public string? FileReason;
 		public readonly List<string> Hints = new();
 		private readonly Dictionary<string, HashSet<string>> _locations = new(StringComparer.OrdinalIgnoreCase);
 		private readonly Dictionary<(string Hint, string Entry), string> _highlights = new();
@@ -31,7 +32,8 @@ public partial class Form1
 		}
 
 		public string Highlight(string hint, string entry) =>
-			_highlights.TryGetValue((hint, entry), out var term) ? term : Token(hint);
+			ModuleRules.IsModule(hint) ? ModuleRules.ClassName(hint) :
+				_highlights.TryGetValue((hint, entry), out var term) ? term : Token(hint);
 
 		public void LinkPaths(ZipArchive zip)
 		{
@@ -55,7 +57,8 @@ public partial class Form1
 		}
 
 		public static string Token(string hint) =>
-			Path.GetFileName(hint.Replace('\\', '/').TrimEnd('/')).Replace("[обфускация] ", "");
+			ModuleRules.IsModule(hint) ? hint[ModuleRules.Prefix.Length..] :
+				Path.GetFileName(hint.Replace('\\', '/').TrimEnd('/')).Replace("[обфускация] ", "");
 
 		public byte[] ReadClass(string path, CancellationToken token)
 		{

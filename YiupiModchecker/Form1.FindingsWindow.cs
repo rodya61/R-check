@@ -233,11 +233,11 @@ public partial class Form1
 			using var sub = new Font("Segoe UI", 8.5f);
 			TextRenderer.DrawText(e.Graphics, Findings.Token(hint), title, rect, C.T1, flags);
 			rect.Y += rect.Height;
-			string kind = MacroRules.IsRule(hint) ? "Код"
+			string kind = ModuleRules.IsModule(hint) ? "Модуль" : MacroRules.IsRule(hint) ? "Код"
 				: hint.StartsWith("[обфускация]") || hint == ObfDummyLabel ? "Обфускация"
 				: hint.Contains('/') || hint.Contains('\\') ? "Класс" : "Строка";
 			int count = Source.Count(hint);
-			TextRenderer.DrawText(e.Graphics, count == 0 ? "Правило архива" : $"{kind}  ·  классов: {count}",
+			TextRenderer.DrawText(e.Graphics, count == 0 ? "Сведения о файле" : $"{kind}  ·  классов: {count}",
 				sub, rect, selected ? C.T1 : C.Faint, flags);
 		}
 
@@ -276,7 +276,10 @@ public partial class Form1
 			if (hint == null || _classes.Length == 0)
 			{
 				_class.Text = hint ?? "Ничего не найдено";
-				if (hint != null) _code.Text = $"Правило: {hint}\nФайл: {Source.DisplayName}\n\nСовпадение по имени или структуре архива.\nКонкретной строки кода нет.";
+				if (hint != null) _code.Text = $"Правило: {hint}\nФайл: {Source.DisplayName}\n\n" +
+					(Source.FileReason != null && hint.StartsWith("AutoClicker · ", StringComparison.Ordinal)
+						? $"Причина: {Source.FileReason}\n\n{Source.File.FullName}"
+						: "Совпадение по имени или структуре архива.\nКонкретной строки кода нет.");
 				return;
 			}
 			string entry = _classes[_classIndex];
@@ -306,7 +309,10 @@ public partial class Form1
 						}
 						if (text.Contains(term, StringComparison.OrdinalIgnoreCase) || hint == ObfDummyLabel || hint.StartsWith("[обфускация]") || explicitJava)
 						{
-							Display(new ClassView(text, "Java", "В тексте Java нет совпадения. См. байткод."));
+							int size = (int)Math.Round(_code.Font.SizeInPoints * 2);
+							string rtf = await Task.Run(() => JavaSyntax.Render(NormalizeCode(text), size, token), token);
+							token.ThrowIfCancellationRequested();
+							Display(new ClassView(text, "Java", "В тексте Java нет совпадения. См. байткод."), rtf);
 							return;
 						}
 						note = "В Java нет совпадения";
@@ -327,11 +333,14 @@ public partial class Form1
 			finally { if (_loading == request) _loading = null; }
 		}
 
-		private void Display(ClassView view)
+		private static string NormalizeCode(string text) => text.ReplaceLineEndings("\n").Replace('\0', '·');
+
+		private void Display(ClassView view, string? rtf = null)
 		{
 			_mode = view.Mode;
 			_tips.SetToolTip(_status, view.Note);
-			_code.Text = view.Text.ReplaceLineEndings("\n").Replace('\0', '·');
+			if (rtf != null) _code.Rtf = rtf;
+			else _code.Text = NormalizeCode(view.Text);
 			string text = _code.Text;
 			for (int pos = 0; _term.Length > 0 && (pos = text.IndexOf(_term, pos, StringComparison.OrdinalIgnoreCase)) >= 0; pos += _term.Length)
 				_positions.Add(pos);
@@ -348,14 +357,12 @@ public partial class Form1
 			{
 				_code.Select(_positions[_hitIndex], _term.Length);
 				_code.SelectionBackColor = C.Card;
-				_code.SelectionColor = C.T1;
 			}
 			_hitIndex = (_hitIndex + delta + _positions.Count) % _positions.Count;
 			int pos = _positions[_hitIndex];
 			int line = _code.GetLineFromCharIndex(pos);
 			_code.Select(pos, _term.Length);
-			_code.SelectionBackColor = C.Burgundy;
-			_code.SelectionColor = Color.White;
+			_code.SelectionBackColor = C.NavActive;
 			_code.Select(pos, 0);
 			_code.ScrollToCaret();
 			const int EM_GETFIRSTVISIBLELINE = 0xCE, EM_LINESCROLL = 0xB6;

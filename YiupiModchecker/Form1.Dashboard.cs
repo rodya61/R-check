@@ -59,7 +59,7 @@ public partial class Form1
 				else
 					TextRenderer.DrawText(g, _scan != null ? "\uE9D9" : "\uE721", icon, new Rectangle(0, top, _emptyHint.Width, art), C.Faint, flags);
 			}
-			TextRenderer.DrawText(g, _dragging ? "Отпустите папку здесь" : _hintHeading, heading,
+			TextRenderer.DrawText(g, _dragging ? "Отпустите здесь" : _hintHeading, heading,
 				new Rectangle(Px(24), top + art, _emptyHint.Width - Px(48), Px(23)), C.Title, flags);
 			TextRenderer.DrawText(g, _hintMessage, detail, new Rectangle(Px(24), top + art + Px(25), _emptyHint.Width - Px(48), Px(21)), C.Faint, flags);
 		};
@@ -131,7 +131,7 @@ public partial class Form1
 		DragEnter += (_, e) =>
 		{
 			if (!_pathBox.Visible || _scan != null || e.Data?.GetData(DataFormats.FileDrop) is not string[] paths
-				|| paths.Length != 1 || !Directory.Exists(paths[0])) return;
+				|| paths.Length != 1 || !(Directory.Exists(paths[0]) || IsScanFile(paths[0]))) return;
 			e.Effect = DragDropEffects.Copy;
 			_dragging = true;
 			_emptyHint.Invalidate();
@@ -196,6 +196,8 @@ public partial class Form1
 		{
 			if (_scan != null || _resultSections.Count == 0) return;
 			_category = _category == id ? null : id;
+			if (_category != null && _resultSections.Find(s => s.Id == id) is { } section)
+				section.Collapsed = false;
 			foreach (var item in _cards) item.Invalidate();
 			RefreshResultList();
 		};
